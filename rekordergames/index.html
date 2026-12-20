@@ -150,7 +150,10 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
   </select>
  </div>
 
- <label>Dein Score / Wert</label>
+ <label>Was zeigst du? (Pet, Item oder Erfolg)</label>
+ <input id="recordDetails" type="text" maxlength="100" placeholder="Zum Beispiel Strawberry Elephant">
+
+ <label>Punkte / Wert (Zahl)</label>
  <input id="score" type="number" min="0" step="1" placeholder="Zum Beispiel 125000">
 
  <label>Video-Beweis</label>
@@ -387,7 +390,7 @@ async function loadLeaderboard(){
   while(true){
    let query=supabaseClient
     .from("records")
-    .select("id,user_id,player_name,game,score,created_at,video_path")
+    .select("id,user_id,player_name,game,score,created_at,video_path,submission_details")
     .eq("status","approved")
     .order("score",{ascending:false})
     .range(start,start+pageSize-1);
@@ -426,6 +429,7 @@ async function loadLeaderboard(){
     <div>
      <strong>#${index+1} ${escapeHtml(record.player_name)}</strong>
      <div class="small">${escapeHtml(record.game)}</div>
+     ${record.submission_details ? `<div class="small" style="margin-top:5px">Beweis für: ${escapeHtml(record.submission_details)}</div>` : ""}
      ${record.video_path && safeUrl(record.video_path)!=="#" ? `<a class="video-button" href="${safeUrl(record.video_path)}" target="_blank" rel="noopener noreferrer">▶ Video ansehen</a>` : `<div class="small" style="margin-top:7px">Kein Video hinterlegt</div>`}
     </div>
     <div class="score">${Number(record.score).toLocaleString("de-DE")}</div>
@@ -577,8 +581,13 @@ async function submitRecord(){
  const game=selectedGame.startsWith("Roblox: ")
   ? selectedGame.replace("Roblox: ","")+" – "+category
   : selectedGame;
+ const details=$("recordDetails").value.trim();
  const scoreValue=$("score").value;
  const originalFile=$("video").files[0];
+ if(selectedGame.startsWith("Roblox: ")&&!details){
+  showMessage("submitMessage","Bitte gib den Namen des Pets, Items oder Erfolgs an.");
+  return;
+ }
  clearMessage("submitMessage");
 
  if(scoreValue===""||!Number.isSafeInteger(Number(scoreValue))||Number(scoreValue)<0){
@@ -615,12 +624,13 @@ async function submitRecord(){
   $("submitBtn").textContent="Rekord wird gespeichert ...";
   const {error:insertError}=await supabaseClient.from("records").insert({
    user_id:currentUser.id,player_name:currentUsername,game,score:Number(scoreValue),
-   video_path:publicVideoUrl,status:"pending"
+   submission_details:details||null,video_path:publicVideoUrl,status:"pending"
   });
   if(insertError)throw insertError;
 
   showMessage("submitMessage","Rekord erfolgreich eingereicht! Er wartet jetzt auf die Moderation.","success");
   $("score").value="";
+  $("recordDetails").value="";
   $("video").value="";
   await loadMyRecords();
  }catch(error){
