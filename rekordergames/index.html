@@ -130,12 +130,27 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
   <option>Subway Surfers</option>
   <option>Temple Run 2</option>
   <option>Geometry Dash</option>
-  <option>Roblox</option>
   <option>Hill Climb Racing</option>
+  <option value="Roblox: Steal a Brainrot">Roblox – Steal a Brainrot</option>
+  <option value="Roblox: Adopt Me!">Roblox – Adopt Me!</option>
+  <option value="Roblox: Pet Simulator 99">Roblox – Pet Simulator 99</option>
+  <option value="Roblox: Blox Fruits">Roblox – Blox Fruits</option>
+  <option value="Roblox: Murder Mystery 2">Roblox – Murder Mystery 2</option>
   <option>Andere</option>
  </select>
 
- <label>Dein Score</label>
+ <div id="robloxCategoryWrap" class="hidden">
+  <label>Kategorie</label>
+  <select id="robloxCategory">
+   <option value="Seltenstes Pet">Seltenstes Pet</option>
+   <option value="Seltenstes Item">Seltenstes Item</option>
+   <option value="Seltenster Charakter">Seltenster Charakter</option>
+   <option value="Seltenster Fund">Seltenster Fund</option>
+   <option value="Besonderer Erfolg">Besonderer Erfolg</option>
+  </select>
+ </div>
+
+ <label>Dein Score / Wert</label>
  <input id="score" type="number" min="0" step="1" placeholder="Zum Beispiel 125000">
 
  <label>Video-Beweis</label>
@@ -149,14 +164,38 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
 <section class="card">
  <h2>Bestenliste</h2>
  <p class="small">Es wird nur die persönliche Bestleistung pro Spiel angezeigt.</p>
- <label>Spiel auswählen</label>
+ <label>Spiel / Rangliste auswählen</label>
  <select id="filterGame">
-  <option value="all">Alle Spiele</option>
+  <option value="all">Alle Spiele und Ranglisten</option>
   <option>Subway Surfers</option>
   <option>Temple Run 2</option>
   <option>Geometry Dash</option>
-  <option>Roblox</option>
   <option>Hill Climb Racing</option>
+  <option>Steal a Brainrot – Seltenstes Pet</option>
+  <option>Steal a Brainrot – Seltenstes Item</option>
+  <option>Steal a Brainrot – Seltenster Charakter</option>
+  <option>Steal a Brainrot – Seltenster Fund</option>
+  <option>Steal a Brainrot – Besonderer Erfolg</option>
+  <option>Adopt Me! – Seltenstes Pet</option>
+  <option>Adopt Me! – Seltenstes Item</option>
+  <option>Adopt Me! – Seltenster Charakter</option>
+  <option>Adopt Me! – Seltenster Fund</option>
+  <option>Adopt Me! – Besonderer Erfolg</option>
+  <option>Pet Simulator 99 – Seltenstes Pet</option>
+  <option>Pet Simulator 99 – Seltenstes Item</option>
+  <option>Pet Simulator 99 – Seltenster Charakter</option>
+  <option>Pet Simulator 99 – Seltenster Fund</option>
+  <option>Pet Simulator 99 – Besonderer Erfolg</option>
+  <option>Blox Fruits – Seltenstes Pet</option>
+  <option>Blox Fruits – Seltenstes Item</option>
+  <option>Blox Fruits – Seltenster Charakter</option>
+  <option>Blox Fruits – Seltenster Fund</option>
+  <option>Blox Fruits – Besonderer Erfolg</option>
+  <option>Murder Mystery 2 – Seltenstes Pet</option>
+  <option>Murder Mystery 2 – Seltenstes Item</option>
+  <option>Murder Mystery 2 – Seltenster Charakter</option>
+  <option>Murder Mystery 2 – Seltenster Fund</option>
+  <option>Murder Mystery 2 – Besonderer Erfolg</option>
   <option>Andere</option>
  </select>
  <div id="leaderboard"><p class="small">Lade Bestenliste ...</p></div>
@@ -533,7 +572,11 @@ async function submitRecord(){
   showMessage("submitMessage","Du musst angemeldet sein.");
   return;
  }
- const game=$("game").value;
+ const selectedGame=$("game").value;
+ const category=$("robloxCategory").value;
+ const game=selectedGame.startsWith("Roblox: ")
+  ? selectedGame.replace("Roblox: ","")+" – "+category
+  : selectedGame;
  const scoreValue=$("score").value;
  const originalFile=$("video").files[0];
  clearMessage("submitMessage");
@@ -642,6 +685,9 @@ $("loginBtn").addEventListener("click",login);
 $("logoutBtn").addEventListener("click",logout);
 $("submitBtn").addEventListener("click",submitRecord);
 $("filterGame").addEventListener("change",loadLeaderboard);
+$("game").addEventListener("change",()=>{
+ $("robloxCategoryWrap").classList.toggle("hidden",!$("game").value.startsWith("Roblox: "));
+});
 
 async function start(){
  const {data}=await supabaseClient.auth.getSession();
