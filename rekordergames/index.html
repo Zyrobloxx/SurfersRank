@@ -1,0 +1,557 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SurfersRank</title>
+
+<meta name="google-site-verification" content="pVNJgH55Ul_md-822hHy6cAryw5RJgWvM5gtT4rxGLg" />
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090d18;color:#f4f6ff;font-family:Arial,sans-serif;min-height:100vh}
+header{padding:18px 5%;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid #20283a;background:#0d1322;position:sticky;top:0;z-index:5}
+.logo{font-size:25px;font-weight:900;color:#55d6ff}
+.logo span{color:white}
+button{border:0;border-radius:9px;padding:12px 17px;background:#48c9f5;color:#06111b;font-weight:bold;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button.secondary{background:#26334a;color:white}
+button.danger{background:#ef5266;color:white}
+button:disabled{opacity:.5;cursor:not-allowed}
+.container{width:min(1100px,92%);margin:28px auto}
+.hero{padding:32px;border:1px solid #25324a;border-radius:18px;background:linear-gradient(130deg,#142440,#101526 65%,#102c3c);margin-bottom:22px}
+.hero h1{font-size:clamp(30px,5vw,48px);margin:0 0 12px}
+.hero p{color:#aab8d0;line-height:1.6}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px}
+.card{background:#111a2b;border:1px solid #25324a;border-radius:15px;padding:22px;margin-bottom:18px;min-width:0}
+.card h2{margin-top:0}
+input,select{width:100%;padding:13px;margin:7px 0 14px;background:#0a1120;border:1px solid #34435d;border-radius:8px;color:white;font-size:16px}
+label{font-size:14px;color:#b9c6dc}
+.small{font-size:13px;color:#93a3bd;line-height:1.5}
+.status{padding:5px 9px;border-radius:6px;font-size:12px;font-weight:bold;display:inline-block}
+.pending{background:#493b1c;color:#ffd46c}
+.approved{background:#163e32;color:#6bf0b1}
+.rejected{background:#4b202a;color:#ff8795}
+.record{padding:15px 0;border-bottom:1px solid #27334a;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}
+.record:last-child{border:0}
+.score{font-weight:bold;color:#56d7ff;font-size:18px}
+.hidden{display:none!important}
+.message{padding:12px;border-radius:8px;margin:12px 0;background:#1a2a40;overflow-wrap:anywhere}
+.error{background:#4b202a;color:#ffabb5}
+.success{background:#163e32;color:#8df2bf}
+a{color:#55d6ff;overflow-wrap:anywhere}
+footer{text-align:center;color:#71819b;padding:30px}
+#userArea{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
+@media(max-width:500px){
+ header{padding:14px 4%}
+ .logo{font-size:21px}
+ .container{width:94%;margin:18px auto}
+ .hero{padding:23px}
+ .card{padding:17px}
+ button{padding:12px 14px}
+}
+</style>
+</head>
+
+<body>
+<header>
+ <div class="logo">Surfers<span>Rank</span></div>
+ <div id="userArea">
+  <span id="userLabel" class="small">Nicht angemeldet</span>
+  <button id="logoutBtn" class="secondary hidden">Abmelden</button>
+ </div>
+</header>
+
+<main class="container">
+
+<section class="hero">
+ <h1>Dein Rekord. Dein Rang.</h1>
+ <p>Reiche deine Gaming-Rekorde ein, lade einen Video-Beweis hoch und vergleiche dich mit anderen Spielern.</p>
+ <button onclick="document.getElementById('submitSection').scrollIntoView({behavior:'smooth'})">Rekord einreichen</button>
+</section>
+
+<div class="grid" id="authGrid">
+ <section class="card">
+  <h2>Login</h2>
+  <label>Benutzername</label>
+  <input id="loginUsername" placeholder="Dein Benutzername" maxlength="20" autocomplete="username">
+  <label>Passwort</label>
+  <input id="loginPassword" type="password" placeholder="Dein Passwort" autocomplete="current-password">
+  <button id="loginBtn">Anmelden</button>
+  <div id="loginMessage"></div>
+ </section>
+
+ <section class="card">
+  <h2>Konto erstellen</h2>
+  <label>Benutzername</label>
+  <input id="registerUsername" placeholder="3–20 Zeichen" maxlength="20" autocomplete="username">
+  <label>Passwort</label>
+  <input id="registerPassword" type="password" placeholder="Mindestens 8 Zeichen" autocomplete="new-password">
+  <button id="registerBtn">Registrieren</button>
+  <div id="registerMessage"></div>
+  <p class="small">Du benötigst keine E-Mail-Adresse. Erlaubt sind Buchstaben, Zahlen und Unterstriche.</p>
+ </section>
+</div>
+
+<section class="card hidden" id="submitSection">
+ <h2>Rekord einreichen</h2>
+ <p class="small">Dein Rekord wird zunächst von einem Moderator geprüft.</p>
+
+ <label>Spiel</label>
+ <select id="game">
+  <option>Subway Surfers</option>
+  <option>Temple Run 2</option>
+  <option>Geometry Dash</option>
+  <option>Roblox</option>
+  <option>Hill Climb Racing</option>
+  <option>Andere</option>
+ </select>
+
+ <label>Dein Score</label>
+ <input id="score" type="number" min="0" step="1" placeholder="Zum Beispiel 125000">
+
+ <label>Video-Beweis</label>
+ <input id="video" type="file" accept="video/*">
+ <p class="small">Nur Videodateien sind erlaubt. Die maximale Dateigröße richtet sich nach deinen Supabase-Speichereinstellungen.</p>
+
+ <button id="submitBtn">Rekord einreichen</button>
+ <div id="submitMessage"></div>
+</section>
+
+<section class="card">
+ <h2>Bestenliste</h2>
+ <p class="small">Es wird nur die persönliche Bestleistung pro Spiel angezeigt.</p>
+ <label>Spiel auswählen</label>
+ <select id="filterGame">
+  <option value="all">Alle Spiele</option>
+  <option>Subway Surfers</option>
+  <option>Temple Run 2</option>
+  <option>Geometry Dash</option>
+  <option>Roblox</option>
+  <option>Hill Climb Racing</option>
+  <option>Andere</option>
+ </select>
+ <div id="leaderboard"><p class="small">Lade Bestenliste ...</p></div>
+</section>
+
+<section class="card hidden" id="myRecordsSection">
+ <h2>Meine Einreichungen</h2>
+ <div id="myRecords"></div>
+</section>
+
+<section class="card hidden" id="moderatorSection">
+ <h2>Moderation</h2>
+ <p class="small">Hier kannst du eingereichte Videos prüfen.</p>
+ <div id="moderatorRecords"></div>
+</section>
+
+</main>
+
+<footer>SurfersRank · Gaming Leaderboards</footer>
+
+<script>
+const SUPABASE_URL="https://fsrlubxlxocisfxjvrsh.supabase.co";
+const SUPABASE_KEY="sb_publishable_8FdYaaW7OJxD82wVtALYHw_rxe6cwjA";
+
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let currentUser=null;
+let currentUsername=null;
+let isModerator=false;
+
+const $=id=>document.getElementById(id);
+
+function showMessage(id,message,type="error"){
+ const el=$(id);
+ el.className="message "+type;
+ el.textContent=message;
+}
+
+function clearMessage(id){
+ $(id).textContent="";
+ $(id).className="";
+}
+
+function normalizeUsername(value){
+ return value.trim().toLowerCase();
+}
+
+function validUsername(value){
+ return /^[a-zA-Z0-9_]{3,20}$/.test(value);
+}
+
+function syntheticEmail(username){
+ return normalizeUsername(username)+"@surfersrank.invalid";
+}
+
+function escapeHtml(value){
+ return String(value??"").replace(/[&<>"']/g,char=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[char]));
+}
+
+function safeUrl(value){
+ try{
+  const url=new URL(value);
+  return url.protocol==="https:"?url.href:"#";
+ }catch{return "#";}
+}
+
+async function register(){
+ const username=$("registerUsername").value.trim();
+ const password=$("registerPassword").value;
+ clearMessage("registerMessage");
+
+ if(!validUsername(username)){
+  showMessage("registerMessage","Benutzername: 3–20 Zeichen, nur Buchstaben, Zahlen und Unterstriche.");
+  return;
+ }
+ if(password.length<8||password.length>128){
+  showMessage("registerMessage","Das Passwort muss mindestens 8 Zeichen lang sein.");
+  return;
+ }
+
+ $("registerBtn").disabled=true;
+ $("registerBtn").textContent="Konto wird erstellt ...";
+
+ try{
+  const {data,error}=await supabaseClient.functions.invoke("username-signup",{
+   body:{username,password}
+  });
+  if(error)throw error;
+  if(data?.error)throw new Error(data.error);
+  if(!data?.success)throw new Error("Registrierung fehlgeschlagen.");
+
+  const {data:loginData,error:loginError}=await supabaseClient.auth.signInWithPassword({
+   email:syntheticEmail(username),password
+  });
+  if(loginError)throw loginError;
+
+  currentUser=loginData.user;
+  currentUsername=normalizeUsername(username);
+  showMessage("registerMessage","Konto erfolgreich erstellt!","success");
+  await updateInterface();
+ }catch(error){
+  showMessage("registerMessage",error.message||"Registrierung fehlgeschlagen.");
+ }finally{
+  $("registerBtn").disabled=false;
+  $("registerBtn").textContent="Registrieren";
+ }
+}
+
+async function login(){
+ const username=$("loginUsername").value.trim();
+ const password=$("loginPassword").value;
+ clearMessage("loginMessage");
+
+ if(!validUsername(username)){
+  showMessage("loginMessage","Bitte gib einen gültigen Benutzernamen ein.");
+  return;
+ }
+
+ $("loginBtn").disabled=true;
+ $("loginBtn").textContent="Anmeldung ...";
+
+ try{
+  const {data,error}=await supabaseClient.auth.signInWithPassword({
+   email:syntheticEmail(username),password
+  });
+  if(error)throw error;
+
+  currentUser=data.user;
+  currentUsername=normalizeUsername(username);
+  await updateInterface();
+ }catch(error){
+  showMessage("loginMessage","Login fehlgeschlagen. Prüfe Benutzername und Passwort.");
+ }finally{
+  $("loginBtn").disabled=false;
+  $("loginBtn").textContent="Anmelden";
+ }
+}
+
+async function logout(){
+ await supabaseClient.auth.signOut();
+ currentUser=null;
+ currentUsername=null;
+ isModerator=false;
+ await updateInterface();
+}
+
+async function checkModerator(){
+ if(!currentUser)return false;
+ const {data,error}=await supabaseClient
+  .from("moderators")
+  .select("user_id")
+  .eq("user_id",currentUser.id)
+  .maybeSingle();
+ return !error&&!!data;
+}
+
+async function updateInterface(){
+ const loggedIn=!!currentUser;
+
+ $("authGrid").classList.toggle("hidden",loggedIn);
+ $("logoutBtn").classList.toggle("hidden",!loggedIn);
+ $("submitSection").classList.toggle("hidden",!loggedIn);
+ $("myRecordsSection").classList.toggle("hidden",!loggedIn);
+ $("userLabel").textContent=loggedIn?"Angemeldet als "+currentUsername:"Nicht angemeldet";
+
+ if(loggedIn){
+  isModerator=await checkModerator();
+  $("moderatorSection").classList.toggle("hidden",!isModerator);
+  await loadMyRecords();
+  if(isModerator)await loadModeratorRecords();
+ }else{
+  $("moderatorSection").classList.add("hidden");
+ }
+ await loadLeaderboard();
+}
+
+async function loadLeaderboard(){
+ const game=$("filterGame").value;
+ const leaderboard=$("leaderboard");
+ leaderboard.innerHTML="<p class='small'>Lade Bestenliste ...</p>";
+
+ try{
+  let allRecords=[];
+  const pageSize=1000;
+  let start=0;
+
+  while(true){
+   let query=supabaseClient
+    .from("records")
+    .select("id,user_id,player_name,game,score,created_at")
+    .eq("status","approved")
+    .order("score",{ascending:false})
+    .range(start,start+pageSize-1);
+
+   if(game!=="all")query=query.eq("game",game);
+
+   const {data,error}=await query;
+   if(error)throw error;
+
+   allRecords=allRecords.concat(data||[]);
+   if(!data||data.length<pageSize)break;
+   start+=pageSize;
+  }
+
+  const bestRecords=new Map();
+
+  for(const record of allRecords){
+   const key=record.user_id+"::"+record.game;
+   const existing=bestRecords.get(key);
+
+   if(!existing||Number(record.score)>Number(existing.score)){
+    bestRecords.set(key,record);
+   }
+  }
+
+  const results=Array.from(bestRecords.values())
+   .sort((a,b)=>Number(b.score)-Number(a.score));
+
+  if(results.length===0){
+   leaderboard.innerHTML="<p class='small'>Noch keine freigegebenen Rekorde vorhanden.</p>";
+   return;
+  }
+
+  leaderboard.innerHTML=results.map((record,index)=>`
+   <div class="record">
+    <div>
+     <strong>#${index+1} ${escapeHtml(record.player_name)}</strong>
+     <div class="small">${escapeHtml(record.game)}</div>
+    </div>
+    <div class="score">${Number(record.score).toLocaleString("de-DE")}</div>
+   </div>
+  `).join("");
+
+ }catch(error){
+  console.error("Bestenliste:",error);
+  leaderboard.innerHTML="<p class='small'>Bestenliste konnte nicht geladen werden: "+escapeHtml(error.message)+"</p>";
+ }
+}
+
+async function loadMyRecords(){
+ if(!currentUser)return;
+
+ const {data,error}=await supabaseClient
+  .from("records")
+  .select("id,game,score,status,created_at")
+  .eq("user_id",currentUser.id)
+  .order("created_at",{ascending:false});
+
+ if(error){
+  $("myRecords").textContent="Einreichungen konnten nicht geladen werden.";
+  return;
+ }
+
+ if(!data||data.length===0){
+  $("myRecords").innerHTML="<p class='small'>Du hast noch keine Rekorde eingereicht.</p>";
+  return;
+ }
+
+ $("myRecords").innerHTML=data.map(record=>`
+  <div class="record">
+   <div>
+    <strong>${escapeHtml(record.game)}</strong>
+    <div class="small">Score: ${Number(record.score).toLocaleString("de-DE")}</div>
+   </div>
+   <span class="status ${escapeHtml(record.status)}">${escapeHtml(statusLabel(record.status))}</span>
+  </div>
+ `).join("");
+}
+
+function statusLabel(status){
+ return {
+  pending:"Wartet auf Prüfung",
+  approved:"Freigegeben",
+  rejected:"Abgelehnt"
+ }[status]||status;
+}
+
+async function submitRecord(){
+ if(!currentUser){
+  showMessage("submitMessage","Du musst angemeldet sein.");
+  return;
+ }
+
+ const game=$("game").value;
+ const scoreValue=$("score").value;
+ const file=$("video").files[0];
+ clearMessage("submitMessage");
+
+ if(scoreValue===""||!Number.isSafeInteger(Number(scoreValue))||Number(scoreValue)<0){
+  showMessage("submitMessage","Bitte gib einen gültigen Score ein.");
+  return;
+ }
+
+ if(!file){
+  showMessage("submitMessage","Bitte lade einen Video-Beweis hoch.");
+  return;
+ }
+
+ if(!file.type.startsWith("video/")){
+  showMessage("submitMessage","Es sind nur Videodateien erlaubt.");
+  return;
+ }
+
+ $("submitBtn").disabled=true;
+ $("submitBtn").textContent="Video wird hochgeladen ...";
+
+ try{
+  const extension=(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
+  const path=currentUser.id+"/"+Date.now()+"."+extension;
+
+  const {error:uploadError}=await supabaseClient.storage
+   .from("proof-videos")
+   .upload(path,file,{
+    cacheControl:"3600",
+    upsert:false,
+    contentType:file.type
+   });
+  if(uploadError)throw uploadError;
+
+  const {data:urlData}=supabaseClient.storage
+   .from("proof-videos")
+   .getPublicUrl(path);
+
+  $("submitBtn").textContent="Rekord wird gespeichert ...";
+
+  const {error:insertError}=await supabaseClient
+   .from("records")
+   .insert({
+    user_id:currentUser.id,
+    player_name:currentUsername,
+    game,
+    score:Number(scoreValue),
+    video_path:urlData.publicUrl,
+    status:"pending"
+   });
+  if(insertError)throw insertError;
+
+  showMessage("submitMessage","Rekord erfolgreich eingereicht! Er wartet jetzt auf die Moderation.","success");
+  $("score").value="";
+  $("video").value="";
+  await loadMyRecords();
+
+ }catch(error){
+  showMessage("submitMessage","Fehler: "+(error.message||"Rekord konnte nicht gespeichert werden."));
+ }finally{
+  $("submitBtn").disabled=false;
+  $("submitBtn").textContent="Rekord einreichen";
+ }
+}
+
+async function loadModeratorRecords(){
+ if(!isModerator)return;
+
+ const {data,error}=await supabaseClient
+  .from("records")
+  .select("*")
+  .eq("status","pending")
+  .order("created_at",{ascending:true});
+
+ if(error){
+  $("moderatorRecords").textContent="Einreichungen konnten nicht geladen werden.";
+  return;
+ }
+
+ if(!data||data.length===0){
+  $("moderatorRecords").innerHTML="<p class='small'>Keine offenen Rekorde.</p>";
+  return;
+ }
+
+ $("moderatorRecords").innerHTML=data.map(record=>`
+  <div class="card">
+   <strong>${escapeHtml(record.player_name)}</strong>
+   <p class="small">${escapeHtml(record.game)} · Score: ${Number(record.score).toLocaleString("de-DE")}</p>
+   <p><a href="${safeUrl(record.video_path)}" target="_blank" rel="noopener">Video-Beweis ansehen</a></p>
+   <button onclick="moderateRecord('${String(record.id).replace(/'/g,"")}','approved')">Freigeben</button>
+   <button class="danger" onclick="moderateRecord('${String(record.id).replace(/'/g,"")}','rejected')">Ablehnen</button>
+  </div>
+ `).join("");
+}
+
+async function moderateRecord(id,status){
+ if(!isModerator)return;
+
+ const {error}=await supabaseClient
+  .from("records")
+  .update({status})
+  .eq("id",id)
+  .eq("status","pending");
+
+ if(error){
+  alert("Änderung fehlgeschlagen: "+error.message);
+  return;
+ }
+
+ await loadModeratorRecords();
+ await loadMyRecords();
+ await loadLeaderboard();
+}
+
+$("registerBtn").addEventListener("click",register);
+$("loginBtn").addEventListener("click",login);
+$("logoutBtn").addEventListener("click",logout);
+$("submitBtn").addEventListener("click",submitRecord);
+$("filterGame").addEventListener("change",loadLeaderboard);
+
+async function start(){
+ const {data}=await supabaseClient.auth.getSession();
+ currentUser=data.session?.user||null;
+
+ if(currentUser){
+  currentUsername=currentUser.user_metadata?.username||
+   currentUser.email?.split("@")[0]||"Spieler";
+ }
+ await updateInterface();
+}
+
+start();
+</script>
+</body>
+</html>
