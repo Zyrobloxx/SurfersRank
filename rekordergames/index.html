@@ -535,10 +535,10 @@ async function submitRecord(){
   if(file.size>48*1024*1024)throw new Error("Das Video ist noch zu groß. Bitte kürze es und versuche es erneut.");
 
   $("submitBtn").textContent="Video wird hochgeladen ...";
-  const extension=file.type==="video/webm"?"webm":(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
+  const extension=file.type.startsWith("video/webm")?"webm":(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
   const storagePath=currentUser.id+"/"+Date.now()+"."+extension;
   const {error:uploadError}=await supabaseClient.storage.from("proof-videos").upload(storagePath,file,{
-   cacheControl:"3600",upsert:false,contentType:file.type
+   cacheControl:"3600",upsert:false,contentType:file.type.startsWith("video/webm")?"video/webm":file.type
   });
   if(uploadError)throw uploadError;
 
