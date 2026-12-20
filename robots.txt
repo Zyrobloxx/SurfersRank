@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://zyrobloxx.github.io/SurfersRank/sitemap.xml
