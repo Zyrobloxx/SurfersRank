@@ -501,6 +501,34 @@ async function compressVideoForFreeStorage(file){
  }
 }
 
+
+async function createVideoFrameSheets(file){
+ const objectUrl=URL.createObjectURL(file),video=document.createElement("video");
+ video.preload="auto";video.muted=true;video.playsInline=true;video.src=objectUrl;
+ try{
+  await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(new Error("Das Video konnte nicht gelesen werden."));});
+  const duration=video.duration;
+  if(!Number.isFinite(duration)||duration<=0)throw new Error("Die Videolänge konnte nicht erkannt werden.");
+  if(duration>600)throw new Error("Das Video ist länger als 10 Minuten. Bitte kürze es für die automatische Bilderfolge.");
+  const columns=4,cellW=240,cellH=135,frameCount=Math.ceil(duration),sheets=[];
+  for(let base=0;base<frameCount;base+=16){
+   const canvas=document.createElement("canvas");canvas.width=columns*cellW;canvas.height=4*cellH;
+   const ctx=canvas.getContext("2d");ctx.fillStyle="#111";ctx.fillRect(0,0,canvas.width,canvas.height);
+   const count=Math.min(16,frameCount-base);
+   for(let j=0;j<count;j++){
+    const second=base+j;video.currentTime=Math.min(second,Math.max(0,duration-0.05));
+    await new Promise((resolve,reject)=>{video.onseeked=resolve;video.onerror=()=>reject(new Error("Ein Videobild konnte nicht gelesen werden."));});
+    const x=(j%columns)*cellW,y=Math.floor(j/columns)*cellH;
+    ctx.drawImage(video,x,y,cellW,cellH);ctx.fillStyle="rgba(0,0,0,.7)";ctx.fillRect(x,y+cellH-23,cellW,23);
+    ctx.fillStyle="#fff";ctx.font="14px Arial";ctx.fillText("Sekunde "+(second+1),x+8,y+cellH-7);
+   }
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.68));
+   if(!blob)throw new Error("Die Vorschaubilder konnten nicht erstellt werden.");sheets.push(blob);
+  }
+  return sheets;
+ }finally{video.pause();video.removeAttribute("src");URL.revokeObjectURL(objectUrl);}
+}
+
 async function submitRecord(){
  if(!currentUser){
   showMessage("submitMessage","Du musst angemeldet sein.");
@@ -527,6 +555,8 @@ async function submitRecord(){
  $("submitBtn").disabled=true;
  $("submitBtn").textContent="Video wird vorbereitet ...";
  try{
+  showMessage("submitMessage","Erstelle automatisch ein Vorschaubild pro Sekunde ...","success");
+  const frameSheets=await createVideoFrameSheets(originalFile);
   let file=originalFile;
   if(file.size>48*1024*1024){
    showMessage("submitMessage","Das Video ist groß. Es wird jetzt auf deinem Gerät komprimiert. Bitte lasse die Seite geöffnet.","success");
@@ -536,23 +566,24 @@ async function submitRecord(){
 
   $("submitBtn").textContent="Video wird hochgeladen ...";
   const extension=file.type.startsWith("video/webm")?"webm":(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
-  const {data:uploadInfo,error:signError}=await supabaseClient.functions.invoke("r2-upload-url",{
-   body:{contentType:file.type.startsWith("video/webm")?"video/webm":file.type,extension}
-  });
-  if(signError)throw signError;
-  if(!uploadInfo?.uploadUrl||!uploadInfo?.publicUrl)throw new Error(uploadInfo?.error||"Cloudflare-Upload konnte nicht vorbereitet werden.");
-  const uploadResponse=await fetch(uploadInfo.uploadUrl,{
-   method:"PUT",
-   headers:{"Content-Type":file.type.startsWith("video/webm")?"video/webm":file.type},
-   body:file
-  });
-  if(!uploadResponse.ok)throw new Error("Cloudflare-Upload fehlgeschlagen (HTTP "+uploadResponse.status+").");
-
-  const publicVideoUrl=uploadInfo.publicUrl;
+  const storagePath=currentUser.id+"/"+Date.now()+"."+extension;
+  const {error:uploadError}=await supabaseClient.storage.from("proof-videos").upload(storagePath,file,{cacheControl:"3600",upsert:false,contentType:file.type.startsWith("video/webm")?"video/webm":file.type});
+  if(uploadError)throw uploadError;
+  const {data:urlData}=supabaseClient.storage.from("proof-videos").getPublicUrl(storagePath);
+  const publicVideoUrl=urlData.publicUrl;
+  $("submitBtn").textContent="Bilderfolge wird hochgeladen ...";
+  const frameUrls=[];
+  for(let i=0;i<frameSheets.length;i++){
+   const framePath=currentUser.id+"/frames/"+Date.now()+"-"+i+".jpg";
+   const {error:frameUploadError}=await supabaseClient.storage.from("proof-videos").upload(framePath,frameSheets[i],{cacheControl:"3600",upsert:false,contentType:"image/jpeg"});
+   if(frameUploadError)throw frameUploadError;
+   const {data:frameUrlData}=supabaseClient.storage.from("proof-videos").getPublicUrl(framePath);
+   frameUrls.push(frameUrlData.publicUrl);
+  }
   $("submitBtn").textContent="Rekord wird gespeichert ...";
   const {error:insertError}=await supabaseClient.from("records").insert({
    user_id:currentUser.id,player_name:currentUsername,game,score:Number(scoreValue),
-   video_path:publicVideoUrl,status:"pending"
+   video_path:publicVideoUrl,proof_frames:frameUrls,status:"pending"
   });
   if(insertError)throw insertError;
 
@@ -591,6 +622,7 @@ async function loadModeratorRecords(){
    <strong>${escapeHtml(record.player_name)}</strong>
    <p class="small">${escapeHtml(record.game)} · Score: ${Number(record.score).toLocaleString("de-DE")}</p>
    <p><a href="${safeUrl(record.video_path)}" target="_blank" rel="noopener">Video-Beweis ansehen</a></p>
+   ${Array.isArray(record.proof_frames)&&record.proof_frames.length?'<p class="small">Bilderfolge (ein Bild pro Sekunde):</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0">'+record.proof_frames.map((url,i)=>'<a href="'+safeUrl(url)+'" target="_blank" rel="noopener"><img src="'+safeUrl(url)+'" alt="Bilderfolge '+(i+1)+'" loading="lazy" style="width:100%;border-radius:8px"></a>').join("")+'</div>':''}
    <button onclick="moderateRecord('${String(record.id).replace(/'/g,"")}','approved')">Freigeben</button>
    <button class="danger" onclick="moderateRecord('${String(record.id).replace(/'/g,"")}','rejected')">Ablehnen</button>
   </div>
