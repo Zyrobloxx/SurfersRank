@@ -116,7 +116,7 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
 
  <label>Video-Beweis</label>
  <input id="video" type="file" accept="video/*">
- <p class="small">Nur Videodateien sind erlaubt. Die maximale Dateigröße richtet sich nach deinen Supabase-Speichereinstellungen.</p>
+ <p class="small">Große Videos werden vor dem Upload automatisch im Browser verkleinert. Das Ergebnis muss unter 48 MB liegen. Die Verarbeitung kann je nach Gerät etwas dauern.</p>
 
  <button id="submitBtn">Rekord einreichen</button>
  <div id="submitMessage"></div>
@@ -412,71 +412,148 @@ function statusLabel(status){
  }[status]||status;
 }
 
+async function compressVideoForFreeStorage(file){
+ const targetBytes=48*1024*1024;
+ if(file.size<=targetBytes)return file;
+
+ const video=document.createElement("video");
+ const objectUrl=URL.createObjectURL(file);
+ video.preload="auto";
+ video.playsInline=true;
+ video.src=objectUrl;
+ video.volume=0;
+ let recorder=null,canvasStream=null,sourceStream=null;
+
+ try{
+  await new Promise((resolve,reject)=>{
+   video.onloadedmetadata=resolve;
+   video.onerror=()=>reject(new Error("Das Video konnte im Browser nicht geöffnet werden."));
+  });
+  if(!video.videoWidth||!video.videoHeight||!Number.isFinite(video.duration)||video.duration<=0){
+   throw new Error("Die Videodaten konnten nicht gelesen werden.");
+  }
+
+  const capture=video.captureStream||video.mozCaptureStream;
+  if(!capture||!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder){
+   throw new Error("Dein Browser unterstützt die automatische Komprimierung leider nicht. Probiere es mit Chrome auf Android oder am PC.");
+  }
+
+  const scale=Math.min(1,854/video.videoWidth,480/video.videoHeight);
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(2,Math.floor(video.videoWidth*scale/2)*2);
+  canvas.height=Math.max(2,Math.floor(video.videoHeight*scale/2)*2);
+  const context=canvas.getContext("2d");
+  if(!context)throw new Error("Video-Komprimierung kann auf diesem Gerät nicht gestartet werden.");
+
+  canvasStream=canvas.captureStream(24);
+  sourceStream=capture.call(video);
+  const audioTracks=sourceStream.getAudioTracks();
+  const combined=new MediaStream([...canvasStream.getVideoTracks(),...audioTracks]);
+
+  const totalBitsPerSecond=Math.max(180000,Math.floor((targetBytes*8/video.duration)*0.88));
+  const audioBitsPerSecond=audioTracks.length?Math.min(64000,Math.floor(totalBitsPerSecond*0.18)):0;
+  const videoBitsPerSecond=Math.max(120000,totalBitsPerSecond-audioBitsPerSecond);
+  const mimeTypes=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+  const mimeType=mimeTypes.find(type=>MediaRecorder.isTypeSupported(type));
+  if(!mimeType)throw new Error("Dein Browser bietet kein unterstütztes Komprimierungsformat.");
+
+  const chunks=[];
+  recorder=new MediaRecorder(combined,{mimeType,videoBitsPerSecond,audioBitsPerSecond});
+  const finished=new Promise((resolve,reject)=>{
+   recorder.ondataavailable=event=>{if(event.data&&event.data.size)chunks.push(event.data);};
+   recorder.onerror=()=>reject(new Error("Bei der Video-Komprimierung ist ein Fehler aufgetreten."));
+   recorder.onstop=resolve;
+  });
+
+  let animationId=0;
+  const drawFrame=()=>{
+   if(video.ended||video.paused)return;
+   context.drawImage(video,0,0,canvas.width,canvas.height);
+   animationId=requestAnimationFrame(drawFrame);
+  };
+
+  recorder.start(1000);
+  await video.play();
+  drawFrame();
+  await new Promise((resolve,reject)=>{
+   video.onended=resolve;
+   video.onerror=()=>reject(new Error("Das Video konnte nicht vollständig verarbeitet werden."));
+  });
+  cancelAnimationFrame(animationId);
+  if(recorder.state!=="inactive")recorder.stop();
+  await finished;
+
+  const result=new Blob(chunks,{type:mimeType});
+  if(!result.size)throw new Error("Die komprimierte Videodatei ist leer.");
+  if(result.size>targetBytes){
+   throw new Error("Das Video ist auch nach der Komprimierung noch größer als 48 MB. Bitte kürze das Video und versuche es erneut.");
+  }
+  const baseName=(file.name.replace(/\.[^.]+$/,"")||"video").replace(/[^a-zA-Z0-9_-]/g,"_");
+  return new File([result],baseName+".webm",{type:mimeType,lastModified:Date.now()});
+ }finally{
+  if(recorder&&recorder.state!=="inactive"){try{recorder.stop();}catch{}}
+  if(canvasStream)canvasStream.getTracks().forEach(track=>track.stop());
+  if(sourceStream)sourceStream.getTracks().forEach(track=>track.stop());
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  URL.revokeObjectURL(objectUrl);
+ }
+}
+
 async function submitRecord(){
  if(!currentUser){
   showMessage("submitMessage","Du musst angemeldet sein.");
   return;
  }
-
  const game=$("game").value;
  const scoreValue=$("score").value;
- const file=$("video").files[0];
+ const originalFile=$("video").files[0];
  clearMessage("submitMessage");
 
  if(scoreValue===""||!Number.isSafeInteger(Number(scoreValue))||Number(scoreValue)<0){
   showMessage("submitMessage","Bitte gib einen gültigen Score ein.");
   return;
  }
-
- if(!file){
+ if(!originalFile){
   showMessage("submitMessage","Bitte lade einen Video-Beweis hoch.");
   return;
  }
-
- if(!file.type.startsWith("video/")){
+ if(!originalFile.type.startsWith("video/")){
   showMessage("submitMessage","Es sind nur Videodateien erlaubt.");
   return;
  }
 
  $("submitBtn").disabled=true;
- $("submitBtn").textContent="Video wird hochgeladen ...";
-
+ $("submitBtn").textContent="Video wird vorbereitet ...";
  try{
-  const extension=(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
-  const path=currentUser.id+"/"+Date.now()+"."+extension;
+  let file=originalFile;
+  if(file.size>48*1024*1024){
+   showMessage("submitMessage","Das Video ist groß. Es wird jetzt auf deinem Gerät komprimiert. Bitte lasse die Seite geöffnet.","success");
+   file=await compressVideoForFreeStorage(file);
+  }
+  if(file.size>48*1024*1024)throw new Error("Das Video ist noch zu groß. Bitte kürze es und versuche es erneut.");
 
-  const {error:uploadError}=await supabaseClient.storage
-   .from("proof-videos")
-   .upload(path,file,{
-    cacheControl:"3600",
-    upsert:false,
-    contentType:file.type
-   });
+  $("submitBtn").textContent="Video wird hochgeladen ...";
+  const extension=file.type==="video/webm"?"webm":(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
+  const storagePath=currentUser.id+"/"+Date.now()+"."+extension;
+  const {error:uploadError}=await supabaseClient.storage.from("proof-videos").upload(storagePath,file,{
+   cacheControl:"3600",upsert:false,contentType:file.type
+  });
   if(uploadError)throw uploadError;
 
-  const {data:urlData}=supabaseClient.storage
-   .from("proof-videos")
-   .getPublicUrl(path);
-
+  const {data:urlData}=supabaseClient.storage.from("proof-videos").getPublicUrl(storagePath);
   $("submitBtn").textContent="Rekord wird gespeichert ...";
-
-  const {error:insertError}=await supabaseClient
-   .from("records")
-   .insert({
-    user_id:currentUser.id,
-    player_name:currentUsername,
-    game,
-    score:Number(scoreValue),
-    video_path:urlData.publicUrl,
-    status:"pending"
-   });
+  const {error:insertError}=await supabaseClient.from("records").insert({
+   user_id:currentUser.id,player_name:currentUsername,game,score:Number(scoreValue),
+   video_path:urlData.publicUrl,status:"pending"
+  });
   if(insertError)throw insertError;
 
   showMessage("submitMessage","Rekord erfolgreich eingereicht! Er wartet jetzt auf die Moderation.","success");
   $("score").value="";
   $("video").value="";
   await loadMyRecords();
-
  }catch(error){
   showMessage("submitMessage","Fehler: "+(error.message||"Rekord konnte nicht gespeichert werden."));
  }finally{
@@ -484,7 +561,6 @@ async function submitRecord(){
   $("submitBtn").textContent="Rekord einreichen";
  }
 }
-
 async function loadModeratorRecords(){
  if(!isModerator)return;
 
