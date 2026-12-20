@@ -331,7 +331,7 @@ async function loadLeaderboard(){
   while(true){
    let query=supabaseClient
     .from("records")
-    .select("id,user_id,player_name,game,score,created_at")
+    .select("id,user_id,player_name,game,score,created_at,video_path")
     .eq("status","approved")
     .order("score",{ascending:false})
     .range(start,start+pageSize-1);
@@ -370,6 +370,7 @@ async function loadLeaderboard(){
     <div>
      <strong>#${index+1} ${escapeHtml(record.player_name)}</strong>
      <div class="small">${escapeHtml(record.game)}</div>
+     ${record.video_path ? `<div class="small" style="margin-top:7px"><a href="${safeUrl(record.video_path)}" target="_blank" rel="noopener">▶ Video ansehen</a></div>` : ""}
     </div>
     <div class="score">${Number(record.score).toLocaleString("de-DE")}</div>
    </div>
