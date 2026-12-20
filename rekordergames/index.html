@@ -536,17 +536,23 @@ async function submitRecord(){
 
   $("submitBtn").textContent="Video wird hochgeladen ...";
   const extension=file.type.startsWith("video/webm")?"webm":(file.name.split(".").pop()||"mp4").replace(/[^a-zA-Z0-9]/g,"");
-  const storagePath=currentUser.id+"/"+Date.now()+"."+extension;
-  const {error:uploadError}=await supabaseClient.storage.from("proof-videos").upload(storagePath,file,{
-   cacheControl:"3600",upsert:false,contentType:file.type.startsWith("video/webm")?"video/webm":file.type
+  const {data:uploadInfo,error:signError}=await supabaseClient.functions.invoke("r2-upload-url",{
+   body:{contentType:file.type.startsWith("video/webm")?"video/webm":file.type,extension}
   });
-  if(uploadError)throw uploadError;
+  if(signError)throw signError;
+  if(!uploadInfo?.uploadUrl||!uploadInfo?.publicUrl)throw new Error(uploadInfo?.error||"Cloudflare-Upload konnte nicht vorbereitet werden.");
+  const uploadResponse=await fetch(uploadInfo.uploadUrl,{
+   method:"PUT",
+   headers:{"Content-Type":file.type.startsWith("video/webm")?"video/webm":file.type},
+   body:file
+  });
+  if(!uploadResponse.ok)throw new Error("Cloudflare-Upload fehlgeschlagen (HTTP "+uploadResponse.status+").");
 
-  const {data:urlData}=supabaseClient.storage.from("proof-videos").getPublicUrl(storagePath);
+  const publicVideoUrl=uploadInfo.publicUrl;
   $("submitBtn").textContent="Rekord wird gespeichert ...";
   const {error:insertError}=await supabaseClient.from("records").insert({
    user_id:currentUser.id,player_name:currentUsername,game,score:Number(scoreValue),
-   video_path:urlData.publicUrl,status:"pending"
+   video_path:publicVideoUrl,status:"pending"
   });
   if(insertError)throw insertError;
 
