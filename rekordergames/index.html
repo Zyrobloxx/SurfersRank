@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SurfersRank – Gaming-Bestenlisten und Rekorde</title>
-<meta name="description" content="Reiche deine Subway-Surfers- und Gaming-Rekorde mit Video-Beweis ein. Vergleiche Scores und entdecke die Bestenlisten auf SurfersRank.">
+<meta name="description" content="Reiche deine Subway-Surfers-Rekorde mit Video-Beweis ein und vergleiche Scores auf SurfersRank.">
 <meta name="robots" content="index,follow">
 <link rel="canonical" href="https://zyrobloxx.github.io/SurfersRank/rekordergames/">
 <meta property="og:type" content="website">
@@ -126,23 +126,7 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
  <p class="small">Dein Rekord wird zunächst von einem Moderator geprüft.</p>
 
  <label>Spiel</label>
- <select id="game">
-  <option>Subway Surfers</option>
- </select>
-
- <div id="robloxCategoryWrap" class="hidden">
-  <label>Kategorie</label>
-  <select id="robloxCategory">
-   <option value="Seltenstes Pet">Seltenstes Pet</option>
-   <option value="Seltenstes Item">Seltenstes Item</option>
-   <option value="Seltenster Charakter">Seltenster Charakter</option>
-   <option value="Seltenster Fund">Seltenster Fund</option>
-   <option value="Besonderer Erfolg">Besonderer Erfolg</option>
-  </select>
- </div>
-
- <label>Was zeigst du? (Pet, Item oder Erfolg)</label>
- <input id="recordDetails" type="text" maxlength="100" placeholder="Zum Beispiel Strawberry Elephant">
+ <select id="game"><option value="Subway Surfers">Subway Surfers</option></select>
 
  <label>Punkte / Wert (Zahl)</label>
  <input id="score" type="number" min="0" step="1" placeholder="Zum Beispiel 125000">
@@ -159,10 +143,7 @@ video{width:100%;max-height:300px;border-radius:10px;margin-top:10px}
  <h2>Bestenliste</h2>
  <p class="small">Es wird nur die persönliche Bestleistung pro Spiel angezeigt.</p>
  <label>Spiel / Rangliste auswählen</label>
- <select id="filterGame">
-  <option value="all">Subway Surfers</option>
-  <option>Subway Surfers</option>
- </select>
+ <select id="filterGame"><option value="Subway Surfers">Subway Surfers</option></select>
  <div id="leaderboard"><p class="small">Lade Bestenliste ...</p></div>
 </section>
 
@@ -538,18 +519,9 @@ async function submitRecord(){
   showMessage("submitMessage","Du musst angemeldet sein.");
   return;
  }
- const selectedGame=$("game").value;
- const category=$("robloxCategory").value;
- const game=selectedGame.startsWith("Roblox: ")
-  ? selectedGame.replace("Roblox: ","")+" – "+category
-  : selectedGame;
- const details=$("recordDetails").value.trim();
+ const game="Subway Surfers";
  const scoreValue=$("score").value;
  const originalFile=$("video").files[0];
- if(selectedGame.startsWith("Roblox: ")&&!details){
-  showMessage("submitMessage","Bitte gib den Namen des Pets, Items oder Erfolgs an.");
-  return;
- }
  clearMessage("submitMessage");
 
  if(scoreValue===""||!Number.isSafeInteger(Number(scoreValue))||Number(scoreValue)<0){
@@ -586,13 +558,12 @@ async function submitRecord(){
   $("submitBtn").textContent="Rekord wird gespeichert ...";
   const {error:insertError}=await supabaseClient.from("records").insert({
    user_id:currentUser.id,player_name:currentUsername,game,score:Number(scoreValue),
-   submission_details:details||null,video_path:publicVideoUrl,status:"pending"
+   submission_details:null,video_path:publicVideoUrl,status:"pending"
   });
   if(insertError)throw insertError;
 
   showMessage("submitMessage","Rekord erfolgreich eingereicht! Er wartet jetzt auf die Moderation.","success");
   $("score").value="";
-  $("recordDetails").value="";
   $("video").value="";
   await loadMyRecords();
  }catch(error){
@@ -657,9 +628,6 @@ $("loginBtn").addEventListener("click",login);
 $("logoutBtn").addEventListener("click",logout);
 $("submitBtn").addEventListener("click",submitRecord);
 $("filterGame").addEventListener("change",loadLeaderboard);
-$("game").addEventListener("change",()=>{
- $("robloxCategoryWrap").classList.toggle("hidden",!$("game").value.startsWith("Roblox: "));
-});
 
 async function start(){
  const {data}=await supabaseClient.auth.getSession();
